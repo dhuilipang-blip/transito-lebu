@@ -464,6 +464,16 @@ export default function Home() {
     setBancoId("");
     setPaymentProcessing(false);
     setPaymentNotice("");
+    setRutLookup({ status: "idle" });
+    setLastLookupRut("");
+    setScannerOpen(false);
+    setCarnetScanMsg("");
+    setPortalView("reserva");
+  }
+
+  function goHome() {
+    resetAll();
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   const selectedDoctor = DOCTORES.find((d) => d.id === doctorId);
@@ -488,7 +498,15 @@ export default function Home() {
       {/* Header */}
       <header className="bg-[#0B2545] text-white border-b-4 border-[#D4A017]">
         <div className="mx-auto max-w-6xl px-4 py-4 sm:py-5 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
-          <LebuBrand variant="dark" size="md" />
+          <button
+            type="button"
+            onClick={goHome}
+            className="text-left cursor-pointer rounded-lg transition-opacity hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D4A017]/70 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B2545]"
+            aria-label="Volver al inicio"
+            title="Volver al inicio"
+          >
+            <LebuBrand variant="dark" size="md" />
+          </button>
           <div className="lg:text-right">
             <p className="text-[11px] tracking-[0.2em] uppercase text-[#D4A017] font-semibold">
               Sistema de Reservas de Horas Online
@@ -526,7 +544,7 @@ export default function Home() {
 
         <div className="mb-6">
           <div className="inline-flex rounded-lg border border-slate-200 bg-white p-1 shadow-sm">
-            <button type="button" onClick={() => setPortalView("reserva")} className={`px-4 py-2 text-sm font-medium rounded-md transition-colors ${portalView === "reserva" ? "bg-[#0B2545] text-white" : "text-slate-600 hover:bg-slate-50"}`}>
+            <button type="button" onClick={goHome} className={`px-4 py-2 text-sm font-medium rounded-md transition-colors ${portalView === "reserva" ? "bg-[#0B2545] text-white" : "text-slate-600 hover:bg-slate-50"}`}>
               Nueva Reserva de Hora
             </button>
             <button type="button" onClick={() => setPortalView("consulta")} className={`px-4 py-2 text-sm font-medium rounded-md transition-colors ${portalView === "consulta" ? "bg-[#0B2545] text-white" : "text-slate-600 hover:bg-slate-50"}`}>
@@ -1985,6 +2003,13 @@ function ConfirmationView({
               className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-[#0B2545] text-white text-sm font-medium hover:bg-[#163A63]"
             >
               Agendar otra hora
+            </button>
+            <button
+              type="button"
+              onClick={onNew}
+              className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg border border-slate-300 bg-slate-50 text-slate-700 text-sm font-medium hover:bg-slate-100"
+            >
+              Agendar otra hora / Volver al inicio
             </button>
           </div>
         </div>
