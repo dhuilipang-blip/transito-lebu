@@ -338,12 +338,21 @@ export default function Home() {
   function handleCarnetDetected(result: ScanResult) {
     setScannerOpen(false);
     const formatted = formatRut(result.rut);
-    setCarnetScanMsg(`Cédula escaneada correctamente (RUN detectado${result.serial ? ` · N° doc. ${result.serial}` : ""}).`);
-    setForm((f) => ({ ...f, rut: formatted }));
     setTouched((t) => ({ ...t, rut: true }));
     setRutLookup({ status: "idle" });
     setLastLookupRut("");
-    // force lookup for this rut (even if same) by clearing last and calling directly
+    // Mantener el RUT real escaneado y limpiar datos previos de ejemplo para evitar mezcla.
+    setForm((f) => ({
+      ...f,
+      rut: formatted,
+      nombre: "",
+      telefono: "+56 9 ",
+      correo: "",
+      sector: "",
+      clase: "",
+    }));
+    setCarnetScanMsg(`Cédula escaneada correctamente (RUN detectado${result.serial ? ` · N° doc. ${result.serial}` : ""}).`);
+
     setTimeout(() => {
       void (async () => {
         const rutNorm = rutToDb(formatted);
@@ -362,18 +371,28 @@ export default function Home() {
             if (data.encontrado && data.datos) {
               return {
                 ...current,
-                nombre: current.nombre.trim() ? current.nombre : data.datos!.nombreCompleto,
-                telefono: current.telefono.replace(/\D/g, "").length > 3 ? current.telefono : data.datos!.telefono,
-                correo: current.correo.trim() ? current.correo : data.datos!.correo,
-                sector: current.sector ? current.sector : data.datos!.sector,
-                clase: current.clase ? current.clase : (data.datos!.claseAnterior ?? current.clase),
+                nombre: data.datos.nombreCompleto,
+                telefono: data.datos.telefono || "+56 9 ",
+                correo: data.datos.correo || "",
+                sector: data.datos.sector || "",
+                clase: data.datos.claseAnterior || "",
               };
             }
-            return current;
+            // RUT real válido pero sin antecedentes: conservar RUN y dejar datos de contacto para ingreso manual.
+            return {
+              ...current,
+              nombre: "",
+              telefono: "+56 9 ",
+              correo: "",
+              sector: "",
+              clase: "",
+            };
           });
           if (data.encontrado && data.datos) {
+            setCarnetScanMsg(`Cédula escaneada correctamente (RUN detectado${result.serial ? ` · N° doc. ${result.serial}` : ""}).`);
             setRutLookup({ status: "found", origen: data.origen === "historial" ? "historial" : "padron_municipal" });
           } else {
+            setCarnetScanMsg("Cédula validada correctamente (RUN detectado). Ingrese sus datos de contacto para continuar.");
             setRutLookup({ status: "not_found" });
           }
         } catch {

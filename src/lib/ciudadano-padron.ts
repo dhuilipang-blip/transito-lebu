@@ -9,7 +9,32 @@ export type CiudadanoPadron = {
 
 // Padrón de demostración local (RUTs chilenos válidos, Módulo 11).
 // En producción este origen se reemplaza/ complementa por convenio oficial.
+//
+// DEMO EN VIVO (expositores):
+// - Agregue aquí el/los RUT reales de quienes presentarán, con formato "12345678-9".
+// - Use un RUT válido (Módulo 11) para que el autocompletado se dispare.
+// - Si el RUT real NO se agrega aquí, igual será detectado por el QR; si no existe en
+//   Supabase/reservas previas, el sistema limpiará datos de ejemplo y pedirá completar contacto.
+// Ejemplo:
+// {
+//   rut: "12.345.678-9",
+//   nombreCompleto: "Nombre Apellido Expositor",
+//   telefono: "+56 9 1234 5678",
+//   correo: "nombre@correo.cl",
+//   sector: "Lebu Centro",
+//   claseAnterior: "Clase B",
+// },
 export const PADRON_DEMO: CiudadanoPadron[] = [
+  // REGISTRO DE PRUEBA PARA DEMO EN VIVO (reemplazar por RUT real del expositor)
+  // IMPORTANTE: usar RUT válido (Módulo 11). Este placeholder es válido pero ficticio.
+  {
+    rut: "10111222-5", // REEMPLAZAR por RUT real válido del expositor antes de la presentación (formato normalizado interno)
+    nombreCompleto: "Nombre Expositor Demo (reemplazar)",
+    telefono: "+56 9 0000 0000",
+    correo: "expositor.demo@munilebu.cl",
+    sector: "Lebu Centro",
+    claseAnterior: "Clase B",
+  },
   {
     rut: "12345678-5",
     nombreCompleto: "Juan Andrés Pérez González",
