@@ -306,10 +306,20 @@ export async function cancelBooking(id: string): Promise<{ ok: true } | { ok: fa
 
 export async function seedBookings(records: BookingRecord[]): Promise<void> {
   if (isSupabaseConfigured && supabase) {
-    for (const r of records) {
-      const { data } = await supabase.from("reservas").select("id").eq("folio", r.folio).limit(1);
-      if (data && data.length > 0) continue;
-      await supabase.from("reservas").insert(r);
+    // Inserta directamente en Supabase (upsert por folio) para persistencia real en la nube.
+    const { error } = await supabase
+      .from("reservas")
+      .upsert(records, { onConflict: "folio", ignoreDuplicates: false });
+    if (error) {
+      console.warn("Supabase seed upsert error, fallback individual:", error.message);
+      for (const r of records) {
+        const { data } = await supabase.from("reservas").select("id").eq("folio", r.folio).limit(1);
+        if (data && data.length > 0) {
+          await supabase.from("reservas").update(r).eq("folio", r.folio);
+        } else {
+          await supabase.from("reservas").insert(r);
+        }
+      }
     }
     return;
   }

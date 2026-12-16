@@ -45,10 +45,13 @@ export default function AdminPage() {
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState("");
 
+  const [todayIso, setTodayIso] = useState("");
   // Session
   useEffect(() => {
     void Promise.resolve().then(() => {
-      setFiltroFecha(toISODate(new Date()));
+      // Por defecto mostrar todas las reservas (sin filtrar por fecha).
+      setFiltroFecha("");
+      setTodayIso(toISODate(new Date()));
       if (typeof window !== "undefined" && window.sessionStorage.getItem(ADMIN_KEY) === "1") {
         setAuthed(true);
       }
@@ -68,10 +71,10 @@ export default function AdminPage() {
     const existing = await listBookings();
     const demoFolios = new Set(["LEBU-DEMO-001","LEBU-DEMO-002","LEBU-DEMO-003","LEBU-DEMO-004","LEBU-DEMO-005","LEBU-DEMO-006","LEBU-DEMO-007","LEBU-DEMO-008"]);
     const already = existing.filter((b) => demoFolios.has(b.folio)).length;
-    if (already >= 6) {
+    if (already >= 8) {
       setBookings(existing);
       setLoading(false);
-      setNotice("Las reservas demo ya están cargadas.");
+      setNotice("Las 8 reservas demo ya están cargadas.");
       return;
     }
     const d1 = toISODate(new Date());
@@ -92,11 +95,13 @@ export default function AdminPage() {
       { id:"demo-LEBU-DEMO-008", created_at: now, folio:"LEBU-DEMO-008", rut:"10.234.567-8", nombre:"Carmen Gloria Jara Pino", telefono:"+56 9 6677 8899", correo:"carmen.jara@gmail.com", sector:"Pehuén", tramite:"Duplicado", clase:"Clase B", requiere_prueba:false, fecha:addDays(d1,3), jornada:"manana", hora:"08:30", doctor:"Box 1 (Sin examen práctico)", documentos:["cedula","residencia","multas","denuncia"], estado:"confirmada", monto_clp:14800, metodo_pago:"caja", banco:"Caja Municipal Lebu", codigo_operacion:"", pago_estado:"pendiente_caja", pagado_at:"", analisis_estado:"pendiente", analisis_observacion:"", analisis_por:"", analisis_at:"" },
     ];
 
-    await seedBookings(demos.filter((d) => !existing.some((b) => b.folio === d.folio)));
+    // Inserta en Supabase (upsert por folio) o en respaldo local, luego recarga desde la fuente.
+    await seedBookings(demos);
     const final = await listBookings();
     setBookings(final);
     setLoading(false);
-    setNotice("8 reservas demo cargadas para la presentación.");
+    const demoCount = final.filter((b) => demoFolios.has(b.folio)).length;
+    setNotice(`${demoCount} reservas demo cargadas para la presentación.${isSupabaseConfigured ? " (sincronizadas en Supabase)" : " (respaldo local)"}`);
   }
 
   useEffect(() => {
@@ -124,7 +129,7 @@ export default function AdminPage() {
 
   const filtered = useMemo(() => {
     const q = busqueda.trim().toLowerCase().replace(/\./g, "").replace(/-/g, "");
-    return bookings.filter((b) => {
+    const items = bookings.filter((b) => {
       if (filtroFecha && b.fecha !== filtroFecha) return false;
       if (filtroJornada !== "todas" && b.jornada !== filtroJornada) return false;
       if (filtroAnalisis !== "todos" && b.analisis_estado !== filtroAnalisis) return false;
@@ -134,9 +139,22 @@ export default function AdminPage() {
       }
       return true;
     });
-  }, [bookings, filtroFecha, filtroJornada, filtroAnalisis, busqueda]);
+    // Sin filtro de fecha: mostrar activas primero y por fecha más próxima.
+    if (!filtroFecha) {
+      const baseIso = todayIso || "9999-12-31";
+      items.sort((a, b) => {
+        if (a.estado !== b.estado) return a.estado === "confirmada" ? -1 : 1;
+        const da = Math.abs(new Date(a.fecha + "T12:00:00").getTime() - new Date(baseIso + "T12:00:00").getTime());
+        const db = Math.abs(new Date(b.fecha + "T12:00:00").getTime() - new Date(baseIso + "T12:00:00").getTime());
+        if (da !== db) return da - db;
+        if (a.fecha !== b.fecha) return a.fecha.localeCompare(b.fecha);
+        return (a.hora || "").localeCompare(b.hora || "");
+      });
+    }
+    return items;
+  }, [bookings, filtroFecha, filtroJornada, filtroAnalisis, busqueda, todayIso]);
 
-  const today = filtroFecha;
+  const today = filtroFecha || todayIso;
   const todayBookings = bookings.filter((b) => b.fecha === today && b.estado === "confirmada");
   const mananaCount = todayBookings.filter((b) => b.jornada === "manana").length;
   const tardeCount = todayBookings.filter((b) => b.jornada === "tarde").length;
@@ -294,7 +312,7 @@ export default function AdminPage() {
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">Fecha</label>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Fecha <span className="text-slate-400 font-normal">(vacío = todas)</span></label>
               <input type="date" value={filtroFecha} onChange={(e) => setFiltroFecha(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[#163A63]/20 focus:border-[#163A63]" />
             </div>
             <div>
