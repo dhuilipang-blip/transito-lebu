@@ -96,7 +96,12 @@ export default function AdminPage() {
     ];
 
     // Inserta en Supabase (upsert por folio) o en respaldo local, luego recarga desde la fuente.
-    await seedBookings(demos);
+    const seed = await seedBookings(demos);
+    if (!seed.ok) {
+      setLoading(false);
+      setNotice(`ERROR_SUPABASE::${seed.error}`);
+      return;
+    }
     const final = await listBookings();
     setBookings(final);
     setLoading(false);
@@ -300,9 +305,15 @@ export default function AdminPage() {
           <StatCard icon={Users} label="Total en sistema" value={String(bookings.length)} note="Reservas registradas" color="slate" />
         </section>
 
-        {notice && (
-          <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">{notice}</div>
-        )}
+        {notice && (() => {
+          const isErr = notice.startsWith("ERROR_SUPABASE::");
+          const msg = isErr ? notice.replace("ERROR_SUPABASE::", "") : notice;
+          return (
+            <div className={`rounded-lg border px-4 py-3 text-sm ${isErr ? "border-red-200 bg-red-50 text-red-900" : "border-emerald-200 bg-emerald-50 text-emerald-900"}`}>
+              {isErr ? <span className="font-semibold">Error al cargar demo: </span> : null}{msg}
+            </div>
+          );
+        })()}
 
         {/* Filters */}
         <section className="bg-white rounded-xl border border-slate-200 shadow-sm p-4 sm:p-5">

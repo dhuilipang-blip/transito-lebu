@@ -304,7 +304,7 @@ export async function cancelBooking(id: string): Promise<{ ok: true } | { ok: fa
   return { ok: true };
 }
 
-export async function seedBookings(records: BookingRecord[]): Promise<void> {
+export async function seedBookings(records: BookingRecord[]): Promise<{ ok: true } | { ok: false; error: string }> {
   if (isSupabaseConfigured && supabase) {
     // Inserta directamente en Supabase (upsert por folio) para persistencia real en la nube.
     const { error } = await supabase
@@ -313,15 +313,18 @@ export async function seedBookings(records: BookingRecord[]): Promise<void> {
     if (error) {
       console.warn("Supabase seed upsert error, fallback individual:", error.message);
       for (const r of records) {
-        const { data } = await supabase.from("reservas").select("id").eq("folio", r.folio).limit(1);
+        const { data, error: selErr } = await supabase.from("reservas").select("id").eq("folio", r.folio).limit(1);
+        if (selErr) return { ok: false, error: `Supabase: ${selErr.message}` };
         if (data && data.length > 0) {
-          await supabase.from("reservas").update(r).eq("folio", r.folio);
+          const { error: upErr } = await supabase.from("reservas").update(r).eq("folio", r.folio);
+          if (upErr) return { ok: false, error: `Supabase: ${upErr.message}` };
         } else {
-          await supabase.from("reservas").insert(r);
+          const { error: insErr } = await supabase.from("reservas").insert(r);
+          if (insErr) return { ok: false, error: `Supabase: ${insErr.message}` };
         }
       }
     }
-    return;
+    return { ok: true };
   }
   const items = readLocal();
   for (const r of records) {
@@ -330,6 +333,7 @@ export async function seedBookings(records: BookingRecord[]): Promise<void> {
     else items.push(r);
   }
   writeLocal(items);
+  return { ok: true };
 }
 
 export async function updateBooking(
