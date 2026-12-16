@@ -392,7 +392,7 @@ export default function Home() {
             setCarnetScanMsg(`Cédula escaneada correctamente (RUN detectado${result.serial ? ` · N° doc. ${result.serial}` : ""}).`);
             setRutLookup({ status: "found", origen: data.origen === "historial" ? "historial" : "padron_municipal" });
           } else {
-            setCarnetScanMsg("Cédula validada correctamente (RUN detectado). Ingrese sus datos de contacto para continuar.");
+            setCarnetScanMsg("Cédula validada correctamente. Complete sus datos de contacto.");
             setRutLookup({ status: "not_found" });
           }
         } catch {

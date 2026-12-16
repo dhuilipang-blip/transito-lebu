@@ -20,71 +20,75 @@ function extractRutFromText(raw: string): ScanResult | null {
   const text = raw.trim();
   if (!text) return null;
 
-  // 1) URL oficial Registro Civil / SIDIV (RUN=..., serial=...)
+  // 1) Patrones prioritarios (cédula chilena / Registro Civil)
+  const runMatch =
+    text.match(/[?&]RUN=([0-9]{6,8})-?([0-9kK])/i) ||
+    text.match(/RUN[=:\s]+([0-9]{6,8})-?([0-9kK])/i) ||
+    text.match(/[?&]RUT=([0-9]{6,8})-?([0-9kK])/i) ||
+    text.match(/RUT[=:\s]+([0-9]{6,8})-?([0-9kK])/i);
+
+  const serialMatch =
+    text.match(/SERIAL[=:\s]+([A-Z0-9]+)/i) ||
+    text.match(/N[°o]?\s*DOC[=:\s]+([A-Z0-9]+)/i) ||
+    text.match(/[?&]serial=([A-Z0-9]+)/i) ||
+    text.match(/[?&]NUMERO_DOCUMENTO=([A-Z0-9]+)/i);
+
+  if (runMatch) {
+    const rut = formatRut(`${runMatch[1]}${runMatch[2]}`);
+    if (isValidRut(rut)) {
+      return { rut, serial: serialMatch?.[1], raw: text };
+    }
+  }
+
+  // 2) URL oficial (query params)
   try {
     if (text.startsWith("http://") || text.startsWith("https://")) {
       const url = new URL(text);
       const params = url.searchParams;
       const runParam =
-        params.get("RUN") ||
-        params.get("run") ||
-        params.get("rut") ||
-        params.get("RUT") ||
-        params.get("dni") ||
-        "";
-      const serial = params.get("serial") || params.get("Serial") || params.get("SERIAL") || undefined;
+        params.get("RUN") || params.get("run") || params.get("rut") || params.get("RUT") || "";
+      const serial =
+        params.get("serial") ||
+        params.get("Serial") ||
+        params.get("SERIAL") ||
+        params.get("NUMERO_DOCUMENTO") ||
+        params.get("numero_documento") ||
+        serialMatch?.[1];
       if (runParam) {
-        const formatted = formatRut(runParam);
-        if (isValidRut(formatted)) return { rut: formatted, serial, raw: text };
+        const rut = formatRut(runParam);
+        if (isValidRut(rut)) return { rut, serial: serial || undefined, raw: text };
       }
-      // sometimes RUN is in the path
-      const pathMatch = url.pathname.match(/(\d{7,8}-?[\dkK])/);
+      // RUN en path
+      const pathMatch = url.pathname.match(/([0-9]{7,8}-?[0-9kK])/i);
       if (pathMatch) {
-        const formatted = formatRut(pathMatch[1]);
-        if (isValidRut(formatted)) return { rut: formatted, serial, raw: text };
+        const rut = formatRut(pathMatch[1]);
+        if (isValidRut(rut)) return { rut, serial: serial || undefined, raw: text };
       }
     }
   } catch {
-    // not a URL, continue
+    // no URL
   }
 
-  // 2) JSON (ID digital / apps)
+  // 3) JSON (ID digital / apps)
   try {
     if (text.startsWith("{") && text.endsWith("}")) {
       const obj = JSON.parse(text) as Record<string, unknown>;
       const run = (obj.RUN ?? obj.run ?? obj.rut ?? obj.RUT ?? obj.dni ?? "") as string;
-      const serial = (obj.serial ?? obj.Serial ?? obj.numeroDocumento ?? obj.documentNumber ?? "") as string;
+      const serial = (obj.serial ?? obj.Serial ?? obj.numeroDocumento ?? obj.documentNumber ?? obj.NUMERO_DOCUMENTO ?? "") as string;
       if (run) {
-        const formatted = formatRut(String(run));
-        if (isValidRut(formatted)) return { rut: formatted, serial: serial || undefined, raw: text };
+        const rut = formatRut(String(run));
+        if (isValidRut(rut)) return { rut, serial: String(serial || serialMatch?.[1] || "") || undefined, raw: text };
       }
     }
   } catch {
     // ignore
   }
 
-  // 3) Texto plano con RUN/RUT etiquetado o suelto
-  const labeled = text.match(/(?:RUN|RUT|run|rut)\s*[:=]?\s*([0-9.\-]{7,12}[\dkK])/);
-  if (labeled) {
-    const formatted = formatRut(labeled[1]);
-    if (isValidRut(formatted)) {
-      const serialMatch = text.match(/(?:serial|SERIAL|folio|N[°ºo])\s*[:=]?\s*([A-Z0-9.\-]+)/i);
-      return { rut: formatted, serial: serialMatch?.[1], raw: text };
-    }
-  }
-
-  // 4) Cualquier RUT chileno válido incrustado
-  const candidates = text.match(/[0-9]{1,2}\.?[0-9]{3}\.?[0-9]{3}-?[\dkK]|[0-9]{7,8}-?[\dkK]/g) || [];
+  // 4) Último recurso: RUT válido incrustado (solo si valida Módulo 11)
+  const candidates = text.match(/[0-9]{1,2}\.?[0-9]{3}\.?[0-9]{3}-?[0-9kK]|[0-9]{7,8}-?[0-9kK]/g) || [];
   for (const c of candidates) {
-    const formatted = formatRut(c);
-    if (isValidRut(formatted)) return { rut: formatted, raw: text };
-  }
-
-  // 5) Fallback: secuencia larga de dígitos que podría ser RUN sin DV formateado (no asumimos)
-  const cleaned = cleanRut(text);
-  if (cleaned.length >= 8 && cleaned.length <= 9) {
-    const formatted = formatRut(cleaned);
-    if (isValidRut(formatted)) return { rut: formatted, raw: text };
+    const rut = formatRut(c);
+    if (isValidRut(rut)) return { rut, serial: serialMatch?.[1], raw: text };
   }
 
   return null;
@@ -139,7 +143,7 @@ export default function CarnetQrScanner({ open, onClose, onDetected }: Props) {
           setLastRead(decodedText);
           const parsed = extractRutFromText(decodedText);
           if (!parsed) {
-            setError("QR detectado, pero no se encontró un RUN/RUT válido. Intente nuevamente con el reverso de la cédula.");
+            setError(`QR leído, pero no se detectó un RUN válido. Contenido leído: "${decodedText.slice(0, 180)}${decodedText.length > 180 ? "…" : ""}"`);
             return;
           }
           handledRef.current = true;
@@ -210,7 +214,8 @@ export default function CarnetQrScanner({ open, onClose, onDetected }: Props) {
   if (!open) return null;
 
   const simulate = () => {
-    const sample = "https://portal.sidiv.registrocivil.cl/docstatus?RUN=12345678-5&type=CEDULA&serial=123456789";
+    // Solo para demostración en computador (botón explícito). No se usa como fallback automático.
+    const sample = "https://portal.sidiv.registrocivil.cl/docstatus?RUN=12345678-5&type=CEDULA&serial=ABC123456";
     const parsed = extractRutFromText(sample);
     if (parsed) onDetected(parsed);
   };
@@ -258,9 +263,9 @@ export default function CarnetQrScanner({ open, onClose, onDetected }: Props) {
           </div>
 
           {error && (
-            <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 flex gap-3">
-              <AlertCircle className="size-5 text-amber-700 shrink-0 mt-0.5" />
-              <p>{error}</p>
+            <div className="mt-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900 flex gap-3">
+              <AlertCircle className="size-5 text-red-700 shrink-0 mt-0.5" />
+              <p className="break-words">{error}</p>
             </div>
           )}
 
