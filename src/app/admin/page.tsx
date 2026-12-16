@@ -22,7 +22,7 @@ import {
 import LebuBrand from "@/components/LebuBrand";
 import { listBookings, updateBooking, seedBookings, type BookingRecord, type AnalysisStatus } from "@/lib/bookings";
 import { JORNADAS, DOCTORES, formatCLP, tramiteRequierePrueba, type Tramite } from "@/lib/constants";
-import { toISODate, formatDateLong } from "@/lib/dates";
+import { toISODate, formatDateLong, isBusinessDay } from "@/lib/dates";
 import { isSupabaseConfigured } from "@/lib/supabase";
 
 const CLAVE_DEMO = "lebu2026";
@@ -77,22 +77,31 @@ export default function AdminPage() {
       setNotice("Las 8 reservas demo ya están cargadas.");
       return;
     }
-    const d1 = toISODate(new Date());
-    const addDays = (iso: string, n: number) => {
-      const dt = new Date(iso + "T12:00:00");
-      dt.setDate(dt.getDate() + n);
-      return toISODate(dt);
-    };
+    // Fechas hábiles desde hoy para que aparezcan en agenda.
+    const today = new Date();
+    const dates: string[] = [];
+    const cursor = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 12);
+    for (let i = 0; dates.length < 4 && i < 20; i++) {
+      const d = new Date(cursor);
+      d.setDate(cursor.getDate() + i);
+      if (isBusinessDay(d)) dates.push(toISODate(d));
+    }
+    while (dates.length < 4) {
+      const last = new Date((dates[dates.length - 1] || toISODate(cursor)) + "T12:00:00");
+      last.setDate(last.getDate() + 1);
+      dates.push(toISODate(last));
+    }
+    const [d1, d2, d3, d4] = dates;
     const now = new Date().toISOString();
     const demos: BookingRecord[] = [
       { id:"demo-LEBU-DEMO-001", created_at: now, folio:"LEBU-DEMO-001", rut:"12.345.678-5", nombre:"Juan Andrés Pérez González", telefono:"+56 9 8765 4321", correo:"juan.perez@gmail.com", sector:"Lebu Centro", tramite:"Renovación", clase:"Clase B", requiere_prueba:false, fecha:d1, jornada:"manana", hora:"09:00", doctor:"Box 1 (Sin examen práctico)", documentos:["cedula","residencia","multas","licencia_anterior"], estado:"confirmada", monto_clp:26200, metodo_pago:"transferencia", banco:"BancoEstado", codigo_operacion:"OP-10010010", pago_estado:"pagado", pagado_at:now, analisis_estado:"aprobado", analisis_observacion:"", analisis_por:"Mesa de entradas", analisis_at:now },
       { id:"demo-LEBU-DEMO-002", created_at: now, folio:"LEBU-DEMO-002", rut:"9.876.543-3", nombre:"Carlos Alberto Muñoz Herrera", telefono:"+56 9 7654 3210", correo:"carlos.munoz@hotmail.com", sector:"Pehuén", tramite:"Primera Licencia", clase:"Clase B", requiere_prueba:true, fecha:d1, jornada:"manana", hora:"09:30", doctor:"Dr. Eduardo Cid Fernández", documentos:["cedula","residencia","multas","basica"], estado:"confirmada", monto_clp:36100, metodo_pago:"webpay", banco:"Webpay Plus (Tarjeta)", codigo_operacion:"OP-10010011", pago_estado:"pagado", pagado_at:now, analisis_estado:"aprobado", analisis_observacion:"", analisis_por:"Mesa de entradas", analisis_at:now },
       { id:"demo-LEBU-DEMO-003", created_at: now, folio:"LEBU-DEMO-003", rut:"15.345.678-K", nombre:"María Fernanda Riquelme Soto", telefono:"+56 9 5432 1876", correo:"maria.riquelme@outlook.cl", sector:"Santa Rosa", tramite:"Duplicado", clase:"Clase B", requiere_prueba:false, fecha:d1, jornada:"tarde", hora:"15:00", doctor:"Box 2 (Sin examen práctico)", documentos:["cedula","residencia","multas","denuncia"], estado:"confirmada", monto_clp:14800, metodo_pago:"caja", banco:"Caja Municipal Lebu", codigo_operacion:"CAJA-10010012", pago_estado:"pagado", pagado_at:now, analisis_estado:"aprobado", analisis_observacion:"", analisis_por:"Caja Municipal", analisis_at:now },
-      { id:"demo-LEBU-DEMO-004", created_at: now, folio:"LEBU-DEMO-004", rut:"7.654.321-6", nombre:"Ana Luisa Contreras Vidal", telefono:"+56 9 9123 4567", correo:"ana.contreras@gmail.com", sector:"Bocalebu", tramite:"Renovación", clase:"Clase C", requiere_prueba:false, fecha:addDays(d1,1), jornada:"manana", hora:"10:00", doctor:"Box 1 (Sin examen práctico)", documentos:["cedula","residencia","multas"], estado:"confirmada", monto_clp:26200, metodo_pago:"transferencia", banco:"BancoEstado", codigo_operacion:"OP-10010013", pago_estado:"pendiente", pagado_at:"", analisis_estado:"pendiente", analisis_observacion:"", analisis_por:"", analisis_at:"" },
-      { id:"demo-LEBU-DEMO-005", created_at: now, folio:"LEBU-DEMO-005", rut:"18.234.567-4", nombre:"Pedro José Medina Lagos", telefono:"+56 9 3344 5566", correo:"pedro.medina@gmail.com", sector:"Isla Mocha", tramite:"Primera Licencia", clase:"Clase A1", requiere_prueba:true, fecha:addDays(d1,1), jornada:"tarde", hora:"15:30", doctor:"Dra. Carolina López Riquelme", documentos:["cedula","residencia","multas","basica","curso"], estado:"confirmada", monto_clp:36100, metodo_pago:"transferencia", banco:"Banco de Chile", codigo_operacion:"OP-10010014", pago_estado:"pendiente", pagado_at:"", analisis_estado:"pendiente", analisis_observacion:"", analisis_por:"", analisis_at:"" },
-      { id:"demo-LEBU-DEMO-006", created_at: now, folio:"LEBU-DEMO-006", rut:"16.789.012-3", nombre:"Rosa Elena Sanhueza Parra", telefono:"+56 9 7788 9900", correo:"rosa.sanhueza@yahoo.cl", sector:"Lebu Centro", tramite:"Extensión de Clase", clase:"Clase D", requiere_prueba:true, fecha:addDays(d1,2), jornada:"manana", hora:"11:00", doctor:"Dr. Patricio Herrera Silva", documentos:["cedula","residencia","multas","licencia_anterior"], estado:"confirmada", monto_clp:36100, metodo_pago:"webpay", banco:"Webpay Plus (Tarjeta)", codigo_operacion:"OP-10010015", pago_estado:"pendiente_caja", pagado_at:"", analisis_estado:"pendiente", analisis_observacion:"", analisis_por:"", analisis_at:"" },
-      { id:"demo-LEBU-DEMO-007", created_at: now, folio:"LEBU-DEMO-007", rut:"14.567.890-2", nombre:"Luis Humberto Cea Vergara", telefono:"+56 9 2233 4455", correo:"luis.cea@gmail.com", sector:"Santa Rosa", tramite:"Renovación", clase:"Clase B", requiere_prueba:false, fecha:addDays(d1,2), jornada:"tarde", hora:"16:00", doctor:"Box 3 (Sin examen práctico)", documentos:["cedula","residencia"], estado:"confirmada", monto_clp:26200, metodo_pago:"transferencia", banco:"Banco Santander", codigo_operacion:"OP-10010016", pago_estado:"pendiente_caja", pagado_at:"", analisis_estado:"observado", analisis_observacion:"Falta adjuntar certificado de multas vigente (Ley 18.287). Debe presentarlo antes de la atención.", analisis_por:"Mesa de entradas", analisis_at:now },
-      { id:"demo-LEBU-DEMO-008", created_at: now, folio:"LEBU-DEMO-008", rut:"10.234.567-8", nombre:"Carmen Gloria Jara Pino", telefono:"+56 9 6677 8899", correo:"carmen.jara@gmail.com", sector:"Pehuén", tramite:"Duplicado", clase:"Clase B", requiere_prueba:false, fecha:addDays(d1,3), jornada:"manana", hora:"08:30", doctor:"Box 1 (Sin examen práctico)", documentos:["cedula","residencia","multas","denuncia"], estado:"confirmada", monto_clp:14800, metodo_pago:"caja", banco:"Caja Municipal Lebu", codigo_operacion:"", pago_estado:"pendiente_caja", pagado_at:"", analisis_estado:"pendiente", analisis_observacion:"", analisis_por:"", analisis_at:"" },
+      { id:"demo-LEBU-DEMO-004", created_at: now, folio:"LEBU-DEMO-004", rut:"7.654.321-6", nombre:"Ana Luisa Contreras Vidal", telefono:"+56 9 9123 4567", correo:"ana.contreras@gmail.com", sector:"Bocalebu", tramite:"Renovación", clase:"Clase C", requiere_prueba:false, fecha:d2, jornada:"manana", hora:"10:00", doctor:"Box 1 (Sin examen práctico)", documentos:["cedula","residencia","multas"], estado:"confirmada", monto_clp:26200, metodo_pago:"transferencia", banco:"BancoEstado", codigo_operacion:"OP-10010013", pago_estado:"pendiente", pagado_at:"", analisis_estado:"pendiente", analisis_observacion:"", analisis_por:"", analisis_at:"" },
+      { id:"demo-LEBU-DEMO-005", created_at: now, folio:"LEBU-DEMO-005", rut:"18.234.567-4", nombre:"Pedro José Medina Lagos", telefono:"+56 9 3344 5566", correo:"pedro.medina@gmail.com", sector:"Isla Mocha", tramite:"Primera Licencia", clase:"Clase A1", requiere_prueba:true, fecha:d2, jornada:"tarde", hora:"15:30", doctor:"Dra. Carolina López Riquelme", documentos:["cedula","residencia","multas","basica","curso"], estado:"confirmada", monto_clp:36100, metodo_pago:"transferencia", banco:"Banco de Chile", codigo_operacion:"OP-10010014", pago_estado:"pendiente", pagado_at:"", analisis_estado:"pendiente", analisis_observacion:"", analisis_por:"", analisis_at:"" },
+      { id:"demo-LEBU-DEMO-006", created_at: now, folio:"LEBU-DEMO-006", rut:"16.789.012-3", nombre:"Rosa Elena Sanhueza Parra", telefono:"+56 9 7788 9900", correo:"rosa.sanhueza@yahoo.cl", sector:"Lebu Centro", tramite:"Extensión de Clase", clase:"Clase D", requiere_prueba:true, fecha:d3, jornada:"manana", hora:"11:00", doctor:"Dr. Patricio Herrera Silva", documentos:["cedula","residencia","multas","licencia_anterior"], estado:"confirmada", monto_clp:36100, metodo_pago:"webpay", banco:"Webpay Plus (Tarjeta)", codigo_operacion:"OP-10010015", pago_estado:"pendiente_caja", pagado_at:"", analisis_estado:"pendiente", analisis_observacion:"", analisis_por:"", analisis_at:"" },
+      { id:"demo-LEBU-DEMO-007", created_at: now, folio:"LEBU-DEMO-007", rut:"14.567.890-2", nombre:"Luis Humberto Cea Vergara", telefono:"+56 9 2233 4455", correo:"luis.cea@gmail.com", sector:"Santa Rosa", tramite:"Renovación", clase:"Clase B", requiere_prueba:false, fecha:d3, jornada:"tarde", hora:"16:00", doctor:"Box 3 (Sin examen práctico)", documentos:["cedula","residencia"], estado:"confirmada", monto_clp:26200, metodo_pago:"transferencia", banco:"Banco Santander", codigo_operacion:"OP-10010016", pago_estado:"pendiente_caja", pagado_at:"", analisis_estado:"observado", analisis_observacion:"Falta adjuntar certificado de multas vigente (Ley 18.287). Debe presentarlo antes de la atención.", analisis_por:"Mesa de entradas", analisis_at:now },
+      { id:"demo-LEBU-DEMO-008", created_at: now, folio:"LEBU-DEMO-008", rut:"10.234.567-8", nombre:"Carmen Gloria Jara Pino", telefono:"+56 9 6677 8899", correo:"carmen.jara@gmail.com", sector:"Pehuén", tramite:"Duplicado", clase:"Clase B", requiere_prueba:false, fecha:d4, jornada:"manana", hora:"08:30", doctor:"Box 1 (Sin examen práctico)", documentos:["cedula","residencia","multas","denuncia"], estado:"confirmada", monto_clp:14800, metodo_pago:"caja", banco:"Caja Municipal Lebu", codigo_operacion:"", pago_estado:"pendiente_caja", pagado_at:"", analisis_estado:"pendiente", analisis_observacion:"", analisis_por:"", analisis_at:"" },
     ];
 
     // Inserta en Supabase (upsert por folio) o en respaldo local, luego recarga desde la fuente.
@@ -133,14 +142,16 @@ export default function AdminPage() {
   }
 
   const filtered = useMemo(() => {
-    const q = busqueda.trim().toLowerCase().replace(/\./g, "").replace(/-/g, "");
+    const normalize = (v: string) => v.toLowerCase().replace(/[.\s-]/g, "");
+    const q = normalize(busqueda.trim());
     const items = bookings.filter((b) => {
       if (filtroFecha && b.fecha !== filtroFecha) return false;
       if (filtroJornada !== "todas" && b.jornada !== filtroJornada) return false;
       if (filtroAnalisis !== "todos" && b.analisis_estado !== filtroAnalisis) return false;
       if (q) {
-        const rut = b.rut.replace(/\./g, "").replace(/-/g, "").toLowerCase();
-        if (!rut.includes(q) && !b.folio.toLowerCase().includes(q)) return false;
+        const rut = normalize(b.rut);
+        const folio = normalize(b.folio);
+        if (!rut.includes(q) && !folio.includes(q)) return false;
       }
       return true;
     });
