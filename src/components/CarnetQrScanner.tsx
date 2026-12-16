@@ -20,77 +20,56 @@ function extractRutFromText(raw: string): ScanResult | null {
   const text = raw.trim();
   if (!text) return null;
 
-  // 1) Patrones prioritarios (cédula chilena / Registro Civil)
-  const runMatch =
-    text.match(/[?&]RUN=([0-9]{6,8})-?([0-9kK])/i) ||
-    text.match(/RUN[=:\s]+([0-9]{6,8})-?([0-9kK])/i) ||
-    text.match(/[?&]RUT=([0-9]{6,8})-?([0-9kK])/i) ||
-    text.match(/RUT[=:\s]+([0-9]{6,8})-?([0-9kK])/i);
+  let runParam = "";
+  let serial = "";
 
-  const serialMatch =
-    text.match(/SERIAL[=:\s]+([A-Z0-9]+)/i) ||
-    text.match(/N[°o]?\s*DOC[=:\s]+([A-Z0-9]+)/i) ||
-    text.match(/[?&]serial=([A-Z0-9]+)/i) ||
-    text.match(/[?&]NUMERO_DOCUMENTO=([A-Z0-9]+)/i);
-
-  if (runMatch) {
-    const rut = formatRut(`${runMatch[1]}${runMatch[2]}`);
-    if (isValidRut(rut)) {
-      return { rut, serial: serialMatch?.[1], raw: text };
-    }
-  }
-
-  // 2) URL oficial (query params)
+  // 1) URL (formato oficial Registro Civil / SIDIV)
   try {
     if (text.startsWith("http://") || text.startsWith("https://")) {
       const url = new URL(text);
-      const params = url.searchParams;
-      const runParam =
-        params.get("RUN") || params.get("run") || params.get("rut") || params.get("RUT") || "";
-      const serial =
-        params.get("serial") ||
-        params.get("Serial") ||
-        params.get("SERIAL") ||
-        params.get("NUMERO_DOCUMENTO") ||
-        params.get("numero_documento") ||
-        serialMatch?.[1];
-      if (runParam) {
-        const rut = formatRut(runParam);
-        if (isValidRut(rut)) return { rut, serial: serial || undefined, raw: text };
-      }
-      // RUN en path
-      const pathMatch = url.pathname.match(/([0-9]{7,8}-?[0-9kK])/i);
-      if (pathMatch) {
-        const rut = formatRut(pathMatch[1]);
-        if (isValidRut(rut)) return { rut, serial: serial || undefined, raw: text };
+      runParam = url.searchParams.get("RUN") || url.searchParams.get("run") || "";
+      serial = url.searchParams.get("serial") || url.searchParams.get("SERIAL") || "";
+      if (!runParam) {
+        // respaldo: RUN en path/query cruda
+        const m = text.match(/RUN[=:\s]+([0-9]{6,8}-?[0-9kK])/i);
+        if (m) runParam = m[1];
       }
     }
   } catch {
     // no URL
   }
 
-  // 3) JSON (ID digital / apps)
+  // 2) Respaldo regex sobre texto completo
+  if (!runParam) {
+    const m = text.match(/RUN[=:\s]+([0-9]{6,8}-?[0-9kK])/i) || text.match(/[?&]run=([0-9]{6,8}-?[0-9kK])/i);
+    if (m) runParam = m[1];
+  }
+  if (!serial) {
+    const sm = text.match(/[?&]serial=([A-Z0-9]+)/i) || text.match(/SERIAL[=:\s]+([A-Z0-9]+)/i) || text.match(/N[°o]?\s*DOC[=:\s]+([A-Z0-9]+)/i);
+    if (sm) serial = sm[1];
+  }
+
+  if (runParam) {
+    const rut = formatRut(runParam);
+    if (isValidRut(rut)) return { rut, serial: serial || undefined, raw: text };
+  }
+
+  // 3) JSON (algunas apps de ID)
   try {
     if (text.startsWith("{") && text.endsWith("}")) {
       const obj = JSON.parse(text) as Record<string, unknown>;
-      const run = (obj.RUN ?? obj.run ?? obj.rut ?? obj.RUT ?? obj.dni ?? "") as string;
-      const serial = (obj.serial ?? obj.Serial ?? obj.numeroDocumento ?? obj.documentNumber ?? obj.NUMERO_DOCUMENTO ?? "") as string;
+      const run = String(obj.RUN ?? obj.run ?? obj.rut ?? obj.RUT ?? "");
+      const srl = String(obj.serial ?? obj.Serial ?? obj.NUMERO_DOCUMENTO ?? obj.numeroDocumento ?? "");
       if (run) {
-        const rut = formatRut(String(run));
-        if (isValidRut(rut)) return { rut, serial: String(serial || serialMatch?.[1] || "") || undefined, raw: text };
+        const rut = formatRut(run);
+        if (isValidRut(rut)) return { rut, serial: srl || undefined, raw: text };
       }
     }
   } catch {
     // ignore
   }
 
-  // 4) Último recurso: RUT válido incrustado (solo si valida Módulo 11)
-  const candidates = text.match(/[0-9]{1,2}\.?[0-9]{3}\.?[0-9]{3}-?[0-9kK]|[0-9]{7,8}-?[0-9kK]/g) || [];
-  for (const c of candidates) {
-    const rut = formatRut(c);
-    if (isValidRut(rut)) return { rut, serial: serialMatch?.[1], raw: text };
-  }
-
+  // Sin RUN reconocible: no devolver datos ficticios.
   return null;
 }
 
@@ -231,8 +210,8 @@ export default function CarnetQrScanner({ open, onClose, onDetected }: Props) {
   if (!open) return null;
 
   const simulate = () => {
-    // Solo para demostración en computador (botón explícito). No se usa como fallback automático.
-    const sample = "https://portal.sidiv.registrocivil.cl/docstatus?RUN=12345678-5&type=CEDULA&serial=ABC123456";
+    // Solo demostración manual (clic explícito). No hay fallback automático.
+    const sample = "https://portal.sidiv.registrocivil.cl/docstatus?RUN=12345678-5&type=CEDULA&serial=100000001";
     const parsed = extractRutFromText(sample);
     if (parsed) onDetected(parsed);
   };
