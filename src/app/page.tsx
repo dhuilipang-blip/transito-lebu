@@ -118,6 +118,8 @@ export default function Home() {
   const [bancoId, setBancoId] = useState<string>("");
   const [paymentProcessing, setPaymentProcessing] = useState(false);
   const [paymentNotice, setPaymentNotice] = useState<string>("");
+  const [emailStatus, setEmailStatus] = useState<"idle" | "sending" | "sent" | "error">("idle");
+  const [emailStatusMsg, setEmailStatusMsg] = useState<string>("");
 
   // Autocompletado ciudadano (Paso 1)
   const [rutLookup, setRutLookup] = useState<
@@ -447,6 +449,50 @@ export default function Home() {
     }
     setPaymentNotice(isCaja ? "Reserva registrada. El pago quedará pendiente en Caja Municipal." : "Pago confirmado en modo demostración (sandbox).");
     setConfirmation(result.booking);
+
+    // Envío automático de comprobante por correo (no bloquea la confirmación)
+    void (async () => {
+      setEmailStatus("sending");
+      setEmailStatusMsg("");
+      try {
+        const res = await fetch("/api/enviar-comprobante", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            folio: result.booking.folio,
+            nombre: result.booking.nombre,
+            rut: result.booking.rut,
+            email: result.booking.correo,
+            telefono: result.booking.telefono,
+            tramite: result.booking.tramite,
+            claseLicencia: result.booking.clase,
+            fecha: formatDateLong(result.booking.fecha),
+            hora: `${result.booking.hora} hrs`,
+            jornada: result.booking.jornada === "manana" ? "Mañana (08:30 - 13:00 hrs)" : "Tarde (14:30 - 17:00 hrs)",
+            box: result.booking.doctor,
+            valorPagado: formatCLP(result.booking.monto_clp),
+            metodoPago:
+              result.booking.metodo_pago === "transferencia"
+                ? `Transferencia - ${result.booking.banco}`
+                : result.booking.metodo_pago === "webpay"
+                ? "Tarjeta (Webpay Plus)"
+                : "Caja Municipal",
+            numeroOperacion: result.booking.codigo_operacion || "",
+          }),
+        });
+        const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+        if (res.ok && data.ok) {
+          setEmailStatus("sent");
+          setEmailStatusMsg(`Comprobante enviado al correo: ${result.booking.correo}`);
+        } else {
+          setEmailStatus("error");
+          setEmailStatusMsg(data.error || "No se pudo enviar el comprobante por correo.");
+        }
+      } catch {
+        setEmailStatus("error");
+        setEmailStatusMsg("No se pudo enviar el comprobante por correo (error de conexión).");
+      }
+    })();
   }
 
   function resetAll() {
@@ -468,6 +514,8 @@ export default function Home() {
     setLastLookupRut("");
     setScannerOpen(false);
     setCarnetScanMsg("");
+    setEmailStatus("idle");
+    setEmailStatusMsg("");
     setPortalView("reserva");
   }
 
@@ -556,7 +604,13 @@ export default function Home() {
         {portalView === "consulta" ? (
           <ConsultaReservaView onShowComprobante={(b) => { setConfirmation(b); setPortalView("reserva"); }} />
         ) : confirmation ? (
-          <ConfirmationView booking={confirmation} onNew={resetAll} notice={paymentNotice} />
+          <ConfirmationView
+            booking={confirmation}
+            onNew={resetAll}
+            notice={paymentNotice}
+            emailStatus={emailStatus}
+            emailStatusMsg={emailStatusMsg}
+          />
         ) : (
           <>
             {/* Stepper */}
@@ -1865,10 +1919,14 @@ function ConfirmationView({
   booking,
   onNew,
   notice,
+  emailStatus,
+  emailStatusMsg,
 }: {
   booking: BookingRecord;
   onNew: () => void;
   notice: string;
+  emailStatus: "idle" | "sending" | "sent" | "error";
+  emailStatusMsg: string;
 }) {
   const jornadaLabel = booking.jornada === "manana" ? "Mañana (08:30 - 13:00 hrs)" : "Tarde (14:30 - 17:00 hrs)";
   const isPaid = booking.pago_estado === "pagado";
@@ -1918,6 +1976,36 @@ function ConfirmationView({
             {notice}
           </div>
         )}
+
+        <div className={`px-6 py-3 text-sm border-b flex items-start gap-2.5 ${
+          emailStatus === "sent"
+            ? "bg-emerald-50 text-emerald-900 border-emerald-100"
+            : emailStatus === "error"
+            ? "bg-red-50 text-red-900 border-red-100"
+            : "bg-slate-50 text-slate-700 border-slate-200"
+        }`}>
+          {emailStatus === "sending" ? (
+            <span className="mt-0.5 inline-block size-4 rounded-full border-2 border-slate-300 border-t-[#0B2545] animate-spin shrink-0" />
+          ) : emailStatus === "sent" ? (
+            <CheckCircle2 className="size-4 mt-0.5 text-emerald-700 shrink-0" />
+          ) : emailStatus === "error" ? (
+            <CircleAlert className="size-4 mt-0.5 text-red-700 shrink-0" />
+          ) : (
+            <Mail className="size-4 mt-0.5 text-slate-500 shrink-0" />
+          )}
+          <p>
+            {emailStatus === "sending" && "Enviando comprobante al correo del solicitante…"}
+            {emailStatus === "sent" && emailStatusMsg}
+            {emailStatus === "error" && (
+              <>
+                <span className="font-medium">No se pudo enviar el correo: </span>
+                {emailStatusMsg || "error desconocido."}{" "}
+                <span className="text-red-800/90">Puede imprimir o guardar el comprobante desde esta pantalla.</span>
+              </>
+            )}
+            {emailStatus === "idle" && "Preparando envío del comprobante por correo…"}
+          </p>
+        </div>
 
         <div className="px-6 py-6">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-4 text-sm">
