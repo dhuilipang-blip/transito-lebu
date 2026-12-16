@@ -292,48 +292,6 @@ export default function Home() {
     setForm((f) => ({ ...f, telefono: formatted }));
   }
 
-  async function lookupCiudadano(rutValue: string) {
-    const rutNorm = rutToDb(rutValue);
-    if (!isValidRut(rutValue)) return;
-    if (rutNorm === lastLookupRut && (rutLookup.status === "found" || rutLookup.status === "not_found")) return;
-    setRutLookup({ status: "loading" });
-    setLastLookupRut(rutNorm);
-    try {
-      const res = await fetch(`/api/ciudadano/${encodeURIComponent(rutNorm)}`, { cache: "no-store" });
-      const data = (await res.json()) as {
-        encontrado: boolean;
-        origen: "padron_municipal" | "historial" | "no_encontrado";
-        datos?: { nombreCompleto: string; telefono: string; correo: string; sector: string; claseAnterior?: string };
-      };
-      // ignore stale responses
-      if (rutToDb(form.rut) && rutToDb(form.rut) !== rutNorm) return;
-      if (data.encontrado && data.datos) {
-        setForm((f) => ({
-          ...f,
-          nombre: f.nombre.trim() ? f.nombre : data.datos!.nombreCompleto,
-          telefono: f.telefono.replace(/\D/g, "").length > 3 ? f.telefono : data.datos!.telefono,
-          correo: f.correo.trim() ? f.correo : data.datos!.correo,
-          sector: f.sector ? f.sector : data.datos!.sector,
-          clase: f.clase ? f.clase : (data.datos!.claseAnterior ?? f.clase),
-        }));
-        setRutLookup({ status: "found", origen: data.origen === "historial" ? "historial" : "padron_municipal" });
-      } else {
-        setRutLookup({ status: "not_found" });
-      }
-    } catch {
-      setRutLookup({ status: "error" });
-    }
-  }
-
-  function fillDemoRut() {
-    const demo = "12.345.678-5";
-    setCarnetScanMsg("");
-    setForm((f) => ({ ...f, rut: demo, nombre: "", telefono: "+56 9 ", correo: "", sector: "", clase: "" }));
-    setTouched((t) => ({ ...t, rut: true }));
-    setRutLookup({ status: "idle" });
-    setLastLookupRut("");
-    setTimeout(() => { void lookupCiudadano(demo); }, 0);
-  }
 
   function handleCarnetDetected(result: ScanResult) {
     setScannerOpen(false);
@@ -341,7 +299,7 @@ export default function Home() {
     setTouched((t) => ({ ...t, rut: true }));
     setRutLookup({ status: "idle" });
     setLastLookupRut("");
-    // Mantener el RUT real escaneado y limpiar datos previos de ejemplo para evitar mezcla.
+    // Mantener el RUN real escaneado y limpiar datos previos para evitar mezcla.
     setForm((f) => ({
       ...f,
       rut: formatted,
@@ -378,7 +336,7 @@ export default function Home() {
                 clase: data.datos.claseAnterior || "",
               };
             }
-            // RUT real válido pero sin antecedentes: conservar RUN y dejar datos de contacto para ingreso manual.
+            // RUN real válido pero sin antecedentes: conservar RUN y dejar datos para ingreso manual.
             return {
               ...current,
               nombre: "",
@@ -389,7 +347,7 @@ export default function Home() {
             };
           });
           if (data.encontrado && data.datos) {
-            setCarnetScanMsg(`Cédula escaneada correctamente (RUN detectado${result.serial ? ` · N° doc. ${result.serial}` : ""}).`);
+            setCarnetScanMsg(`Cédula escaneada correctamente (RUN detectado${result.serial ? ` · N° doc. ${result.serial}` : ""}). Datos recuperados.`);
             setRutLookup({ status: "found", origen: data.origen === "historial" ? "historial" : "padron_municipal" });
           } else {
             setCarnetScanMsg("Cédula validada correctamente. Complete sus datos de contacto.");
@@ -661,7 +619,6 @@ export default function Home() {
                       touched={touched}
                       onRutChange={(v) => { setCarnetScanMsg(""); handleRutChange(v); }}
                       onTelefonoChange={handleTelefonoChange}
-                      onFillDemoRut={fillDemoRut}
                       onOpenScanner={() => setScannerOpen(true)}
                       onChange={(field, value) => {
                         setForm((f) => ({ ...f, [field]: value }));
@@ -889,7 +846,6 @@ function StepSolicitud({
   onTelefonoChange,
   onChange,
   onBlur,
-  onFillDemoRut,
   onOpenScanner,
 }: {
   form: {
@@ -913,7 +869,6 @@ function StepSolicitud({
   onTelefonoChange: (v: string) => void;
   onChange: (field: string, value: string) => void;
   onBlur: (field: string) => void;
-  onFillDemoRut: () => void;
   onOpenScanner: () => void;
 }) {
   const inputBase =
@@ -995,13 +950,7 @@ function StepSolicitud({
               No se pudo consultar el padrón en este momento. Puede completar los datos manualmente.
             </p>
           )}
-          <button
-            type="button"
-            onClick={onFillDemoRut}
-            className="mt-2 text-[11px] text-[#0B2545]/70 hover:text-[#0B2545] underline underline-offset-2 decoration-[#0B2545]/30 hover:decoration-[#0B2545]"
-          >
-            Probar con RUT de ejemplo
-          </button>
+
         </div>
 
         <div>
