@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Camera, X, ScanLine, AlertCircle, CheckCircle2 } from "lucide-react";
-import { cleanRut, formatRut, isValidRut } from "@/lib/rut";
+import { formatRut, isValidRut } from "@/lib/rut";
 
 type ScanResult = {
   rut: string;
@@ -148,24 +148,41 @@ export default function CarnetQrScanner({ open, onClose, onDetected }: Props) {
           }
           handledRef.current = true;
           setError("");
-          void (async () => {
-            try {
-              await scanner.stop();
-              await scanner.clear();
-            } catch {
-              /* ignore */
-            }
-            scannerRef.current = null;
-            if (mountedRef.current) onDetected(parsed);
-          })();
+          // pequeña pausa para mostrar la lectura cruda antes de cerrar
+          setTimeout(() => {
+            void (async () => {
+              try {
+                await scanner.stop();
+                await scanner.clear();
+              } catch {
+                /* ignore */
+              }
+              scannerRef.current = null;
+              if (mountedRef.current) onDetected(parsed);
+            })();
+          }, 350);
         };
 
-        const config = { fps: 10, qrbox: { width: 240, height: 240 }, aspectRatio: 1.0, rememberLastUsedCamera: true };
+        const videoConstraints: MediaTrackConstraints = {
+          facingMode: { ideal: "environment" },
+          width: { ideal: 1280 },
+          height: { ideal: 720 },
+        };
+
+        const config = {
+          fps: 10,
+          qrbox: { width: 260, height: 260 },
+          aspectRatio: 1.0,
+          rememberLastUsedCamera: true,
+          videoConstraints,
+          // Mejor lectura para QR denso de cédula chilena (Registro Civil)
+          experimentalFeatures: { useBarCodeDetectorIfSupported: true },
+        } as const;
 
         try {
           await scanner.start({ facingMode: "environment" }, config, onScanSuccess, () => {});
         } catch {
-          // fallback: pick any camera
+          // fallback: elegir cámara trasera explícita con constraints de alta resolución
           const cameras = await Html5Qrcode.getCameras();
           if (!cameras || cameras.length === 0) {
             throw new Error("No se encontró ninguna cámara en este dispositivo.");
@@ -272,7 +289,12 @@ export default function CarnetQrScanner({ open, onClose, onDetected }: Props) {
           {!error && lastRead && (
             <div className="mt-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900 flex gap-3">
               <CheckCircle2 className="size-5 text-emerald-700 shrink-0 mt-0.5" />
-              <p>QR leído. Verificando RUN…</p>
+              <div className="min-w-0">
+                <p className="font-medium">QR leído. Verificando RUN…</p>
+                <p className="mt-1 text-[11px] text-emerald-800/90 break-all">
+                  Lectura QR: {lastRead.slice(0, 220)}{lastRead.length > 220 ? "…" : ""}
+                </p>
+              </div>
             </div>
           )}
 
